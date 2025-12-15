@@ -310,9 +310,9 @@ class ConfigPublisher:
         """
         dataset_id = str(uuid.uuid4())
         
-        schema_name = "CORE"
+        schema_name = "LITMUS"
         query = f"""
-        INSERT INTO {schema_name}.LITMUS_DATASETS (dataset_id, project_id, target_table, quality_yaml, drift_yaml, created_at)
+        INSERT INTO {schema_name}.DATASETS (dataset_id, project_id, target_table, quality_yaml, drift_yaml, created_at)
         SELECT %s, %s, %s, %s, %s, CURRENT_TIMESTAMP()
         """
         
@@ -350,8 +350,8 @@ class QualityCheckRunner:
         
         try:
             # Fetch configuration
-            schema_name = "CORE"
-            query = f"SELECT quality_yaml, target_table FROM {schema_name}.LITMUS_DATASETS WHERE dataset_id = '{dataset_id}'"
+            schema_name = "LITMUS"
+            query = f"SELECT quality_yaml, target_table FROM {schema_name}.DATASETS WHERE dataset_id = '{dataset_id}'"
             rows = self.db.execute(query)
             
             if not rows:
@@ -409,8 +409,8 @@ class DriftCheckRunner:
         
         try:
             # Fetch configuration
-            schema_name = "CORE"
-            query = f"SELECT drift_yaml, target_table FROM {schema_name}.LITMUS_DATASETS WHERE dataset_id = '{dataset_id}'"
+            schema_name = "LITMUS"
+            query = f"SELECT drift_yaml, target_table FROM {schema_name}.DATASETS WHERE dataset_id = '{dataset_id}'"
             rows = self.db.execute(query)
             
             if not rows:

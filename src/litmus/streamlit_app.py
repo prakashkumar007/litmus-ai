@@ -45,7 +45,7 @@ def get_tools():
     
     # Returning None to indicate "Not Connected" if env missing
     if not os.getenv("SNOWFLAKE_ACCOUNT"):
-        return None, None, None
+        return None, None
         
     snow = SnowflakeAdapter(snow_config)
     
@@ -212,9 +212,9 @@ if prompt := st.chat_input("What would you like to do?"):
         elif "list datasets" in prompt.lower() or "show datasets" in prompt.lower():
             # List all configured datasets
             try:
-                schema_name = "CORE"
+                schema_name = "LITMUS"
 
-                query = f"SELECT dataset_id, target_table, created_at FROM {schema_name}.LITMUS_DATASETS ORDER BY created_at DESC LIMIT 10"
+                query = f"SELECT dataset_id, target_table, created_at FROM {schema_name}.DATASETS ORDER BY created_at DESC LIMIT 10"
                 rows = inspector.db.execute(query)
                 
                 if not rows:
@@ -235,9 +235,9 @@ if prompt := st.chat_input("What would you like to do?"):
                 
                 try:
                     # Fetch dataset info
-                    schema_name = "CORE"
+                    schema_name = "LITMUS"
 
-                    query = f"SELECT target_table FROM {schema_name}.LITMUS_DATASETS WHERE dataset_id = '{dataset_id}'"
+                    query = f"SELECT target_table FROM {schema_name}.DATASETS WHERE dataset_id = '{dataset_id}'"
                     rows = inspector.db.execute(query)
                     
                     if not rows:
@@ -265,9 +265,9 @@ if prompt := st.chat_input("What would you like to do?"):
                 dataset_id = parts[0]
                 
                 try:
-                    schema_name = "CORE"
+                    schema_name = "LITMUS"
 
-                    query = f"SELECT target_table, quality_yaml, drift_yaml FROM {schema_name}.LITMUS_DATASETS WHERE dataset_id = '{dataset_id}'"
+                    query = f"SELECT target_table, quality_yaml, drift_yaml FROM {schema_name}.DATASETS WHERE dataset_id = '{dataset_id}'"
                     rows = inspector.db.execute(query)
                     
                     if not rows:
@@ -465,7 +465,7 @@ if prompt := st.chat_input("What would you like to do?"):
                     quality_yaml=cfg['quality'],
                     drift_yaml=cfg['drift']
                 )
-                schema_name = "CORE"
+                schema_name = "LITMUS"
 
                 st.success(f"✅ Configuration saved! ID: `{dataset_id}`")
                 
@@ -492,9 +492,9 @@ if prompt := st.chat_input("What would you like to do?"):
                 try:
                     # Fetch Config (We could store it, but fetching proves DB roundtrip)
                     # For MVP speed, let's just fetch from DB to be clean
-                    schema_name = "CORE"
+                    schema_name = "LITMUS"
 
-                    q_query = f"SELECT quality_yaml, drift_yaml FROM {schema_name}.LITMUS_DATASETS WHERE dataset_id = '{dataset_id}'"
+                    q_query = f"SELECT quality_yaml, drift_yaml FROM {schema_name}.DATASETS WHERE dataset_id = '{dataset_id}'"
                     rows = inspector.db.execute(q_query) 
                     if not rows:
                         st.error("Dataset not found!")

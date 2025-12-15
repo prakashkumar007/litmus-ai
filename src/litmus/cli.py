@@ -131,8 +131,8 @@ def run_drift(
     runner = EvidentlyRunner(adapter)
     
     db = get_snowflake_adapter()
-    schema_name = "CORE"
-    query = f"SELECT drift_yaml, target_table FROM {schema_name}.LITMUS_DATASETS WHERE dataset_id = '{dataset_id}'"
+    schema_name = "LITMUS"
+    query = f"SELECT drift_yaml, target_table FROM {schema_name}.DATASETS WHERE dataset_id = '{dataset_id}'"
     rows = adapter.execute(query)
     
     if not rows:
@@ -164,7 +164,7 @@ def run_drift(
 
 @app.command()
 def get_report(
-    stage_path: str = typer.Argument(..., help="Path to report in stage (e.g. @LITMUS.CORE.REPORTS/drift/...)"),
+    stage_path: str = typer.Argument(..., help="Path to report in stage (e.g. @LITMUS.LITMUS.REPORTS/drift/...)"),
     output_dir: str = typer.Option(".", help="Local directory to save the report")
 ):
     """Download a report from Snowflake Stage."""

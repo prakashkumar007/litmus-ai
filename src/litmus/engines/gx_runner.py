@@ -214,8 +214,9 @@ class GXRunner:
                 logger.info("Saved local HTML report", path=local_path)
             
             # Upload to Snowflake stage
+            # Assuming we are running inside the LITMUS Snowflake environment
             db_name = self.db.config.get("database", "LITMUS")
-            schema_name = "CORE"
+            schema_name = "LITMUS"
             stage_path = f"{db_name}.{schema_name}.REPORTS"
             
             path = self.db.upload_string_to_stage(
@@ -247,9 +248,9 @@ class GXRunner:
             # Convert result_json to JSON string
             result_json_str = json.dumps(run.result_json) if run.result_json else '{}'
             
-            schema_name = "CORE"
+            schema_name = "LITMUS"
             query = f"""
-            INSERT INTO {schema_name}.LITMUS_RUNS (
+            INSERT INTO {schema_name}.RUNS (
                 run_id, dataset_id, run_type, status, 
                 result_json, execution_time_seconds, report_url, created_at
             ) 

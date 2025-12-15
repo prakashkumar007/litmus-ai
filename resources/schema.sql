@@ -1,11 +1,11 @@
 -- LITMUS SCHEMA DDL
 -- Execute this in your Snowflake Worksheet
 
-CREATE SCHEMA IF NOT EXISTS CORE;
-CREATE STAGE IF NOT EXISTS CORE.REPORTS;
+CREATE SCHEMA IF NOT EXISTS LITMUS;
+CREATE STAGE IF NOT EXISTS LITMUS.REPORTS;
 
 -- 1. Projects (Tenants)
-CREATE TABLE IF NOT EXISTS CORE.LITMUS_PROJECTS (
+CREATE TABLE IF NOT EXISTS LITMUS.PROJECTS (
     project_id VARCHAR(36) PRIMARY KEY,
     name VARCHAR(255) NOT NULL,
     description VARCHAR,
@@ -13,18 +13,18 @@ CREATE TABLE IF NOT EXISTS CORE.LITMUS_PROJECTS (
 );
 
 -- 2. Datasets (Stores Configs)
-CREATE TABLE IF NOT EXISTS CORE.LITMUS_DATASETS (
+CREATE TABLE IF NOT EXISTS LITMUS.DATASETS (
     dataset_id VARCHAR(36) PRIMARY KEY,
     project_id VARCHAR(36),
     target_table VARCHAR(255) NOT NULL, -- Fully Qualified Name suggested
     quality_yaml VARCHAR,              -- Stores GX YAML
     drift_yaml VARCHAR,                -- Stores Evidently YAML
     created_at TIMESTAMP_NTZ DEFAULT CURRENT_TIMESTAMP(),
-    FOREIGN KEY (project_id) REFERENCES CORE.LITMUS_PROJECTS(project_id)
+    FOREIGN KEY (project_id) REFERENCES LITMUS.PROJECTS(project_id)
 );
 
 -- 3. Runs (Execution History)
-CREATE TABLE IF NOT EXISTS CORE.LITMUS_RUNS (
+CREATE TABLE IF NOT EXISTS LITMUS.RUNS (
     run_id VARCHAR(36) PRIMARY KEY,
     dataset_id VARCHAR(36),
     run_type VARCHAR(50),              -- 'quality' or 'drift'
@@ -33,10 +33,11 @@ CREATE TABLE IF NOT EXISTS CORE.LITMUS_RUNS (
     execution_time_seconds FLOAT,
     report_url VARCHAR,                -- Path to report in Stage
     created_at TIMESTAMP_NTZ DEFAULT CURRENT_TIMESTAMP(),
-    FOREIGN KEY (dataset_id) REFERENCES CORE.LITMUS_DATASETS(dataset_id)
+    FOREIGN KEY (dataset_id) REFERENCES LITMUS.DATASETS(dataset_id)
 );
 
 -- 4. Initial Seed Data (Optional Default Project)
-INSERT INTO CORE.LITMUS_PROJECTS (project_id, name, description) 
+INSERT INTO LITMUS.PROJECTS (project_id, name, description) 
 SELECT 'default_project', 'Default Project', 'Auto-created project'
-WHERE NOT EXISTS (SELECT 1 FROM CORE.LITMUS_PROJECTS WHERE project_id = 'default_project');
+WHERE NOT EXISTS (SELECT 1 FROM LITMUS.PROJECTS WHERE project_id = 'default_project');
+

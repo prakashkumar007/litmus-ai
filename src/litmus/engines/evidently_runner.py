@@ -96,7 +96,7 @@ class EvidentlyRunner:
 
             # Upload to Snowflake stage
             db_name = self.db.config.get("database", "LITMUS")
-            schema_name = "CORE"
+            schema_name = "LITMUS"
             stage_path = f"{db_name}.{schema_name}.REPORTS"
             
             path = self.db.upload_string_to_stage(
@@ -163,10 +163,10 @@ class EvidentlyRunner:
     def _get_last_run_timestamp(self, dataset_id: str):
         """Get the timestamp of the last successful run for this dataset."""
         try:
-            schema_name = "CORE"
+            schema_name = "LITMUS"
             query = f"""
             SELECT created_at 
-            FROM {schema_name}.LITMUS_RUNS 
+            FROM {schema_name}.RUNS 
             WHERE dataset_id = '{dataset_id}' 
               AND run_type = 'drift'
               AND status = 'passed'
@@ -217,9 +217,9 @@ class EvidentlyRunner:
             # Convert result_json to JSON string
             result_json_str = json.dumps(run.result_json) if run.result_json else '{}'
             
-            schema_name = "CORE"
+            schema_name = "LITMUS"
             query = f"""
-            INSERT INTO {schema_name}.LITMUS_RUNS (
+            INSERT INTO {schema_name}.RUNS (
                 run_id, dataset_id, run_type, status, 
                 result_json, execution_time_seconds, report_url, created_at
             ) 
