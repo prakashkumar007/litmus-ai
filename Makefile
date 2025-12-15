@@ -1,7 +1,7 @@
 .PHONY: install test lint agent cli
 
 install:
-	pip install -e ".[dev]"
+	pip3 install -e ".[dev]"
 
 test:
 	pytest tests/

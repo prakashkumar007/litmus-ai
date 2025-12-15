@@ -45,7 +45,7 @@ def get_tools():
     
     # Returning None to indicate "Not Connected" if env missing
     if not os.getenv("SNOWFLAKE_ACCOUNT"):
-        return None, None
+        return None, None, None
         
     snow = SnowflakeAdapter(snow_config)
     
