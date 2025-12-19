@@ -3,6 +3,7 @@ from typing import Any, Dict, List, Optional
 from uuid import UUID
 import yaml
 import great_expectations as gx
+import great_expectations.expectations as gxe
 from great_expectations.checkpoint import Checkpoint
 import os
 
@@ -104,14 +105,14 @@ class GXRunner:
                 col = rule.get("column")
                 # Add validation logic (Mapping specific to internal YAML schema)
                 if rule.get("check") == "unique":
-                     suite.add_expectation(gx.expectations.ExpectColumnValuesToBeUnique(column=col))
+                     suite.add_expectation(gxe.ExpectColumnValuesToBeUnique(column=col))
                 
                 if rule.get("check_null") is False:
-                     suite.add_expectation(gx.expectations.ExpectColumnValuesToNotBeNull(column=col))
+                     suite.add_expectation(gxe.ExpectColumnValuesToNotBeNull(column=col))
                      
                 if rule.get("check") == "range":
                     p = rule.get("parameters", {})
-                    suite.add_expectation(gx.expectations.ExpectColumnValuesToBeBetween(
+                    suite.add_expectation(gxe.ExpectColumnValuesToBeBetween(
                         column=col, 
                         min_value=p.get("min_value"), 
                         max_value=p.get("max_value")
@@ -119,7 +120,7 @@ class GXRunner:
                     
                 if rule.get("check") == "in_set":
                     p = rule.get("parameters", {})
-                    suite.add_expectation(gx.expectations.ExpectColumnValuesToBeInSet(
+                    suite.add_expectation(gxe.ExpectColumnValuesToBeInSet(
                         column=col,
                         value_set=p.get("values")
                     ))
