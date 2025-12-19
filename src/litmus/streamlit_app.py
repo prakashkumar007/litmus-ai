@@ -451,7 +451,7 @@ if prompt := st.chat_input("What would you like to do?"):
                      render_help()
                      response_text = "Help Displayed"
 
-        elif prompt.lower() == "approve" and "pending_config" in st.session_state:
+        elif prompt.lower() in ["yes", "y", "approve", "save"] and "pending_config" in st.session_state:
             # Save to snowflake
             cfg = st.session_state.pending_config
             
