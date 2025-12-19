@@ -1,9 +1,19 @@
 [project]
-name = "litmus"
+name = "litmus-ai"
 version = "0.1.0"
-description = "Agentic DataOps & AIOps Framework"
+description = "Stateless Agentic DataOps & AIOps Framework"
+readme = "README.md"
 requires-python = ">=3.11"
-authors = [{ name = "Litmus Team" }]
+authors = [{ name = "Prakash Kumar" }]
+license = { text = "MIT" }
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3.11",
+]
+urls = { Repository = "https://github.com/prakashkumar007/litmus-ai" }
 dependencies = [
     "typer[all]>=0.9.0",
     "rich>=13.7.0",

@@ -19,8 +19,17 @@
 
 ## 📦 Installation
 
-### Option 1: For Users (Install directly)
-To use the CLI in your own project without downloading the source code:
+### Prerequisites
+*   Python 3.11+
+*   Snowflake Account
+
+### Option 1: Install from PyPI (Recommended)
+```bash
+pip install litmus-ai
+```
+
+### Option 2: Install from Source
+For the latest features:
 ```bash
 pip install git+https://github.com/prakashkumar007/litmus-ai.git
 ```
