@@ -1,15 +1,16 @@
-
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 from uuid import UUID
 import yaml
 import pandas as pd
+import os
 
 from structlog import get_logger
 from evidently import Report
 from evidently.presets.drift import DataDriftPreset
 
 from litmus.infra.snowflake_adapter import SnowflakeAdapter
+from litmus.infra.s3_adapter import S3Adapter
 from litmus.domain.models import Run
 
 logger = get_logger()
@@ -23,7 +24,7 @@ class EvidentlyRunner:
     def __init__(self, snowflake_adapter: SnowflakeAdapter):
         self.db = snowflake_adapter
 
-    def run_drift_check(self, run: Run, drift_yaml: str, target_table: str, output_dir: Optional[str] = None) -> Run:
+    def run_drift_check(self, run: Run, drift_yaml: str, target_table: str, output_dir: Optional[str] = None, s3_bucket: Optional[str] = None) -> Run:
         """
         Execute drift check workflow:
         1. Parse YAML config.
@@ -37,29 +38,25 @@ class EvidentlyRunner:
         try:
             config = yaml.safe_load(drift_yaml)
             
-            # Strategy: Use last successful run's timestamp as reference point
-            # This creates a continuous drift monitoring chain
-            last_run_timestamp = self._get_last_run_timestamp(run.dataset_id)
+            # Strategy: Always compare against Current Timestamp - 1 Time Unit (Default 1 Day)
+            # This ensures stateless consistency (T vs T-1).
             
             # Fetch current data
             current_df = self._fetch_current_data(target_table)
             
-            if last_run_timestamp:
-                # Use data from the last run time as reference
-                # This compares "now" vs "when we last checked"
-                reference_df = self._fetch_reference_data_at_timestamp(target_table, last_run_timestamp)
-                print(f"[DRIFT] Using last run as reference baseline: {last_run_timestamp}")
-            else:
-                # First run - use configured time travel
-                time_travel_days = config.get("time_travel_days", 0)
-                time_travel_hours = config.get("time_travel_hours", 0)
-                
-                # Default to 1 day if neither is specified
-                if time_travel_days == 0 and time_travel_hours == 0:
-                    time_travel_days = 1
-                
-                print(f"[DRIFT] First run - using time travel: {time_travel_days} days, {time_travel_hours} hours")
-                reference_df = self._fetch_reference_data(target_table, days=time_travel_days, hours=time_travel_hours)
+            # Get config
+            time_travel_days = config.get("time_travel_days", 0)
+            time_travel_hours = config.get("time_travel_hours", 0)
+            
+            # Default to 1 day if neither is specified (T-1 Rule)
+            if time_travel_days == 0 and time_travel_hours == 0:
+                time_travel_days = 1
+            
+            if time_travel_days == 0 and time_travel_hours == 0:
+                time_travel_days = 1
+            
+            logger.info("Using fixed drift time travel", days=time_travel_days, hours=time_travel_hours)
+            reference_df = self._fetch_reference_data(target_table, days=time_travel_days, hours=time_travel_hours)
             
             if current_df.empty:
                 logger.warning("Current data is empty. Skipping drift check.")
@@ -84,37 +81,35 @@ class EvidentlyRunner:
             html_content = drift_snapshot.get_html_str(as_iframe=False)
             logger.info("Generated Evidently HTML report", size_bytes=len(html_content))
             
-            # Save locally
-            report_name = f"drift_report_{run.run_id}.html"
+            # 7. Persistence (S3 or Local)
+            html_report_name = f"drift_report_{run.run_id}.html"
+            local_report_path = None
+            
+            # Always save locally first if output_dir
             if output_dir:
-                import os
                 os.makedirs(output_dir, exist_ok=True)
-                local_path = os.path.join(output_dir, report_name)
-                with open(local_path, "w") as f:
+                local_report_path = os.path.join(output_dir, html_report_name)
+                with open(local_report_path, "w") as f:
                     f.write(html_content)
-                logger.info("Saved local report", path=local_path)
+                logger.info("Saved local HTML report", path=local_report_path)
+            
+             # Upload Logic
+            report_url = ""
+            if s3_bucket:
+                # S3 Mode
+                logger.info("Uploading report to S3", bucket=s3_bucket)
+                s3 = S3Adapter(bucket_name=s3_bucket)
+                s3_key = f"reports/{datetime.utcnow().strftime('%Y-%m-%d')}/{target_table}/drift/{html_report_name}"
+                report_url = s3.upload_content(html_content, s3_key)
+                run.report_stage_path = report_url
 
-            # Upload to Snowflake stage
-            db_name = self.db.config.get("database", "LITMUS")
-            schema_name = "LITMUS"
-            stage_path = f"{db_name}.{schema_name}.REPORTS"
-            
-            path = self.db.upload_string_to_stage(
-                content=html_content,
-                stage=stage_path,
-                filename=f"drift/{report_name}"
-            )
-            
             # Update run status
             run.status = "passed"
             run.result_json = {"status": "completed"}
-            run.report_stage_path = path
+            run.report_stage_path = run.report_stage_path or ""
             run.execution_time_seconds = (datetime.utcnow() - run.created_at).total_seconds()
             
-            # Save run to database
-            self._save_run(run)
-            
-            logger.info("Drift Check Completed", status=run.status, report=path)
+            logger.info("Drift Check Completed", status=run.status, report=run.report_stage_path)
             return run
             
         except Exception as e:
@@ -126,16 +121,13 @@ class EvidentlyRunner:
     def _fetch_current_data(self, table_name: str, limit: int = 10000) -> pd.DataFrame:
         """Fetch current data snapshot."""
         query = f"SELECT * FROM {table_name} LIMIT {limit}"
-        print(f"[DRIFT] Fetching current data with query: {query}")
+        query = f"SELECT * FROM {table_name} LIMIT {limit}"
+        logger.debug("Fetching current data", query=query)
         
         data = self.db.execute(query)
         df = pd.DataFrame(data)
         
-        print(f"[DRIFT] Current data: {len(df)} rows")
-        if not df.empty:
-            print(f"[DRIFT] Current columns: {list(df.columns)}")
-            print(f"[DRIFT] Current sample (first row): {df.iloc[0].to_dict()}")
-        
+        # print(f"[DRIFT] Current data: {len(df)} rows")
         return df
 
     def _fetch_reference_data(self, table_name: str, days: int = 0, hours: int = 0, limit: int = 10000) -> pd.DataFrame:
@@ -147,95 +139,11 @@ class EvidentlyRunner:
             raise ValueError("Time travel offset is 0 - cannot fetch reference data from current time")
         
         query = f"SELECT * FROM {table_name} AT(OFFSET => -{offset_seconds}) LIMIT {limit}"
-        print(f"[DRIFT] Fetching reference data with query: {query}")
-        print(f"[DRIFT] Time travel: {days} days, {hours} hours = {offset_seconds} seconds back")
+        query = f"SELECT * FROM {table_name} AT(OFFSET => -{offset_seconds}) LIMIT {limit}"
+        logger.debug("Fetching reference data", query=query)
         
         data = self.db.execute(query)
         df = pd.DataFrame(data)
         
-        print(f"[DRIFT] Reference data: {len(df)} rows")
-        if not df.empty:
-            print(f"[DRIFT] Reference columns: {list(df.columns)}")
-            print(f"[DRIFT] Reference sample (first row): {df.iloc[0].to_dict()}")
-        
+        # print(f"[DRIFT] Reference data: {len(df)} rows")
         return df
-
-    def _get_last_run_timestamp(self, dataset_id: str):
-        """Get the timestamp of the last successful run for this dataset."""
-        try:
-            schema_name = "LITMUS"
-            query = f"""
-            SELECT created_at 
-            FROM {schema_name}.RUNS 
-            WHERE dataset_id = '{dataset_id}' 
-              AND run_type = 'drift'
-              AND status = 'passed'
-            ORDER BY created_at DESC 
-            LIMIT 1
-            """
-            rows = self.db.execute(query)
-            if rows and len(rows) > 0:
-                return rows[0]['CREATED_AT']
-            return None
-        except Exception as e:
-            logger.warning("Failed to get last run timestamp", error=str(e))
-            return None
-    
-    
-    def _fetch_reference_data_at_timestamp(self, table_name: str, timestamp, limit: int = 10000) -> pd.DataFrame:
-        """
-        Fetch reference data at the last successful run timestamp.
-        This provides the baseline for drift comparison.
-        """
-        if isinstance(timestamp, str):
-            from datetime import datetime
-            timestamp = datetime.fromisoformat(timestamp.replace('Z', '+00:00'))
-        
-        query = f"SELECT * FROM {table_name} AT(TIMESTAMP => '{timestamp.isoformat()}'::TIMESTAMP_LTZ) LIMIT {limit}"
-        print(f"[DRIFT] Fetching reference data at last run timestamp: {timestamp}")
-        print(f"[DRIFT] Reference query: {query}")
-        
-        try:
-            data = self.db.execute(query)
-            df = pd.DataFrame(data)
-            
-            print(f"[DRIFT] Reference data: {len(df)} rows")
-            if not df.empty:
-                print(f"[DRIFT] Reference sample (first row): {df.iloc[0].to_dict()}")
-            
-            return df
-        except Exception as e:
-            error_msg = str(e)
-            print(f"[DRIFT] ERROR fetching reference data: {error_msg}")
-            raise RuntimeError(f"Failed to fetch reference data at timestamp {timestamp}: {error_msg}")
-    
-    def _save_run(self, run: Run):
-        """Persist run record to LITMUS_RUNS table."""
-        try:
-            import json
-            
-            # Convert result_json to JSON string
-            result_json_str = json.dumps(run.result_json) if run.result_json else '{}'
-            
-            schema_name = "LITMUS"
-            query = f"""
-            INSERT INTO {schema_name}.RUNS (
-                run_id, dataset_id, run_type, status, 
-                result_json, execution_time_seconds, report_url, created_at
-            ) 
-            SELECT 
-                '{str(run.run_id)}',
-                '{str(run.dataset_id)}',
-                '{run.run_type}',
-                '{run.status}',
-                PARSE_JSON('{result_json_str.replace("'", "''")}'),
-                {run.execution_time_seconds or 0},
-                '{run.report_stage_path or ''}',
-                '{run.created_at.isoformat()}'::TIMESTAMP_NTZ
-            """
-            
-            self.db.execute(query)
-            logger.info("Saved run to database", run_id=str(run.run_id))
-        except Exception as e:
-            logger.error("Failed to save run to database", error=str(e), run_id=str(run.run_id))
-            # Don't fail the entire run if persistence fails

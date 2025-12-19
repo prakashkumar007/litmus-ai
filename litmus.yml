@@ -1,0 +1,27 @@
+# Litmus Configuration
+# Reference environment variables using ${VAR_NAME} or ${VAR_NAME:default}
+
+snowflake:
+  account: "${SNOWFLAKE_ACCOUNT}"
+  user: "${SNOWFLAKE_USER}"
+  password: "${SNOWFLAKE_PASSWORD}"
+  role: "${SNOWFLAKE_ROLE:PUBLIC}"
+  warehouse: "${SNOWFLAKE_WAREHOUSE:COMPUTE_WH}"
+  database: "${SNOWFLAKE_DATABASE:LITMUS_DB}"
+  schema: "${SNOWFLAKE_SCHEMA:LITMUS_SCHEMA}"
+  private_key: "${SNOWFLAKE_PRIVATE_KEY}" # Optional
+
+storage:
+  # Type of storage for reports: 'local' or 's3'
+  type: "${LITMUS_STORAGE_TYPE:local}" 
+  bucket: "${LITMUS_REPORT_BUCKET}"     # Required if type is 's3'
+  region: "${AWS_DEFAULT_REGION:us-east-1}"
+
+agent:
+  # LLM Provider: 'bedrock' or 'ollama'
+  provider: "${LITMUS_LLM_PROVIDER:bedrock}"
+  
+  # Model IDs
+  # Bedrock default: anthropic.claude-3-sonnet-20240229-v1:0 (Adjust as needed)
+  # Ollama default: llama3
+  model: "${LITMUS_LLM_MODEL}" 

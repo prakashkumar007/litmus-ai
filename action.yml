@@ -1,0 +1,16 @@
+name: 'Litmus DataOps'
+description: 'Agentic Data Quality and Drift Detection for Snowflake'
+author: 'Litmus AI'
+inputs:
+  args:
+    description: 'Arguments to pass to the Litmus CLI'
+    required: true
+    default: 'run_project'
+runs:
+  using: 'docker'
+  image: 'Dockerfile' 
+  args:
+    - ${{ inputs.args }}
+branding:
+  icon: 'check-circle'
+  color: 'purple'

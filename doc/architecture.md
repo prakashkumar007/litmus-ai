@@ -1,90 +1,91 @@
 # Litmus System Architecture
 
-The following diagram illustrates the high-level architecture of the Litmus Agentic DataOps framework.
+The following diagram illustrates the high-level **Stateless** architecture of the Litmus Agentic DataOps framework.
 
 ```mermaid
-graph TD
-    %% Styling
+---
+config:
+  layout: dagre
+---
+flowchart TB
+ subgraph Trigger["Triggers"]
+        Streamlit["Streamlit Agent"]
+        CLI["CLI Tool"]
+        GHA["GitHub Action"]
+  end
+ subgraph State["Stateless Config & Reports"]
+        LitmusDir[".litmus/ Directory<br>(Git)"]
+        S3Bucket[("S3 Bucket<br>(HTML Reports)")]
+  end
+ subgraph Tools["Agent Tools"]
+        SchemaInsp["Schema Inspector"]
+        ConfigGen["Config Generator"]
+  end
+ subgraph AgentLayer["Agent Layer"]
+        Agent["Litmus Agent"]
+        Tools
+  end
+ subgraph Engines["Execution Engines"]
+        GX["Great Expectations Runner"]
+        Evidently["Evidently AI Runner"]
+  end
+ subgraph Infra["Infrastructure Services"]
+        LLM["LLM Service<br>(Bedrock / Ollama)"]
+        SnowflakeDB[("Snowflake Data Cloud<br>(Target Data)")]
+  end
+    Trigger -- "1. Request Analysis" --> Agent
+    Agent -- Uses --> Tools
+    SchemaInsp -- Reads Schema --> SnowflakeDB
+    ConfigGen -- Prompts --> LLM
+    ConfigGen -- Writes Config --> LitmusDir
+    Trigger -- "2. Run Project" --> Engines
+    Engines -- Reads Config --> LitmusDir
+    GX -- Validates Data --> SnowflakeDB
+    Evidently -- Checks Drift --> SnowflakeDB
+    GX -- Uploads Report --> S3Bucket
+    Evidently -- Uploads Report --> S3Bucket
+
+     Streamlit:::ui
+     CLI:::ui
+     GHA:::ui
+     LitmusDir:::git
+     S3Bucket:::s3
+     Agent:::agent
+     SchemaInsp:::agent
+     ConfigGen:::agent
+     GX:::engine
+     Evidently:::engine
+     LLM:::infra
+     SnowflakeDB:::infra
     classDef ui fill:#e1f5fe,stroke:#01579b,stroke-width:2px,color:#000
     classDef agent fill:#e8f5e9,stroke:#2e7d32,stroke-width:2px,color:#000
     classDef engine fill:#fff3e0,stroke:#ef6c00,stroke-width:2px,color:#000
     classDef infra fill:#f3e5f5,stroke:#7b1fa2,stroke-width:2px,color:#000
-    classDef db fill:#f3e5f5,stroke:#7b1fa2,stroke-width:2px,shape:cylinder,color:#000
+    classDef git fill:#fce4ec,stroke:#880e4f,stroke-width:2px,shape:note,color:#000
+    classDef s3 fill:#e0f7fa,stroke:#006064,stroke-width:2px,shape:cylinder,color:#000s
 
-    %% User Layer
-    subgraph UI ["User Interface"]
-        Streamlit["Streamlit App"]:::ui
-        CLI["CLI Tool"]:::ui
-    end
-
-    %% Agent Layer
-    subgraph AgentLayer ["Agent Layer"]
-        Agent["Litmus Agent"]:::agent
-        
-        subgraph Tools ["Agent Tools"]
-            SchemaInsp["Schema Inspector"]:::agent
-            ConfigGen["Config Generator"]:::agent
-            ConfigPub["Config Publisher"]:::agent
-            QualityRun["Quality Check Runner"]:::agent
-            DriftRun["Drift Check Runner"]:::agent
-        end
-    end
-
-    %% Engine Layer
-    subgraph Engines ["Execution Engines"]
-        GX["Great Expectations Runner"]:::engine
-        Evidently["Evidently AI Runner"]:::engine
-    end
-
-    %% Infrastructure Layer
-    subgraph Infra ["Infrastructure & Services"]
-        LLM["LLM Service<br/>(Bedrock / Ollama)"]:::infra
-        SnowflakeDB[("Snowflake Data Cloud<br/>(Target Data & Configs)")]:::db
-        LocalFS[("Local File System<br/>(Reports)")]:::db
-    end
-
-    %% Relationships
-    Streamlit -->|Interacts with| Agent
-    CLI -->|Interacts with| Agent
-
-    Agent -->|Uses| Tools
-
-    %% Tool Interactions
-    SchemaInsp -->|Reads Schema| SnowflakeDB
-    ConfigGen -->|Prompts for Config| LLM
-    ConfigGen -->|Returns YAML| Agent
-    
-    ConfigPub -->|Persists Configs| SnowflakeDB
-
-    QualityRun -->|Triggers| GX
-    DriftRun -->|Triggers| Evidently
-
-    %% Engine Interactions
-    GX -->|Validates Data| SnowflakeDB
-    GX -->|Writes Artifacts| LocalFS
-    
-    Evidently -->|Detects Drift| SnowflakeDB
-    Evidently -->|Writes Artifacts| LocalFS
 ```
 
 ## Component Description
 
-### User Interface
-- **Streamlit App**: The primary web interface for interacting with the Litmus agent, visualizing schemas, and running checks.
-- **CLI**: A command-line alternative for scripting and automation.
+### Triggers
+- **GitHub Action**: Primary CI entry point. Runs `litmus run_project` on PRs.
+- **CLI**: Local execution for developers (`litmus generate_config`, `litmus run_quality`).
+- **Streamlit Agent**: Interactive chat interface for ad-hoc analysis and config generation.
+
+### Configuration (Git is Truth)
+- **.litmus/ Directory**: The single source of truth. Contains subdirectories for each table (e.g., `.litmus/ORDERS/`), holding `quality.yaml` and `drift.yaml`.
+- **Stateless**: No database tables are used to store configurations or run history.
 
 ### Agent Layer
-- **Litmus Agent**: The core reasoner that orchestrates tasks based on user input.
-- **Tools**:
-    - **Schema Inspector**: Fetches table metadata (columns, types) from Snowflake to understand the data structure.
-    - **Config Generator**: Uses LLMs (Bedrock/Ollama) to intelligently generate GX and Evidently configurations from table schemas.
-    - **Config Publisher**: Stores generated configurations in the `LITMUS_DATASETS` table in Snowflake for reproducibility.
-    - **Runners**: Wrappers for GX and Evidently that handle execution logic.
+- **Schema Inspector**: Fetches `DESC TABLE` info from Snowflake to prompt the LLM.
+- **Config Generator**: Uses LLM (Bedrock/Ollama) to draft valid checking rules based on schema data types.
 
-### Execution Engines
-- **Great Expectations (GX)**: Executes data quality assertions (null checks, range checks, uniqueness) against Snowflake tables.
-- **Evidently AI**: Performs statistical tests to detect data drift (distribution changes) between reference and current data.
+### execution Engines
+- **Great Expectations**: Runs "Quality" checks (Nulls, Ranges, Sets).
+- **Evidently AI**: Runs "Drift" checks.
+    - **Drift Strategy**: Compares CURRENT data vs. Snowflake Time Travel (T - 24 hours) to detect shift without needing historical artifacts.
 
-### Infrastructure
-- **Snowflake**: detailed data warehouse acting as both the target for quality/drift checks and the storage for Litmus metadata.
-- **LLM Services**: Provides the intelligence for generating domain-specific configurations (via Bedrock or Ollama).
+### Storage
+- **S3 Bucket**: Stores the HTML artifacts (Data Docs, Drift Reports) generated by the runners.
+- **Snowflake**: Purely compute and storage for the target business data. Litmus does not write to it.

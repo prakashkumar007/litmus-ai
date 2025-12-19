@@ -7,33 +7,6 @@ class LitmusModel(BaseModel):
     """Base model for all Litmus domain entities."""
     model_config = ConfigDict(from_attributes=True)
 
-class Project(LitmusModel):
-    project_id: UUID = Field(default_factory=uuid4)
-    name: str
-    description: Optional[str] = None
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    owner: Optional[str] = None
-
-class Dataset(LitmusModel):
-    dataset_id: UUID = Field(default_factory=uuid4)
-    project_id: UUID
-    
-    # Target Object
-    target_database: str
-    target_schema: str
-    target_table: str
-    
-    # Configuration
-    quality_yaml: Optional[str] = None
-    drift_yaml: Optional[str] = None
-    
-    # Settings
-    schedule_cron: Optional[str] = None
-    is_active: bool = True
-    
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
-
 class Run(LitmusModel):
     run_id: UUID = Field(default_factory=uuid4)
     dataset_id: UUID

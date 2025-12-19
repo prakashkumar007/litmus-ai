@@ -95,12 +95,13 @@ class SnowflakeAdapter:
         self.connect()
         cursor = self._conn.cursor(snowflake.connector.DictCursor)
         try:
-            logger.debug("Executing query", query=query[:100] + "...")
+            logger.debug("Executing query", query=query[:200] + "..." if len(query) > 200 else query)
             cursor.execute(query, params)
             return cursor.fetchall()
         except Exception as e:
-            logger.error("Query execution failed", query=query, error=str(e))
-            raise RuntimeError(f"Snowflake query failed: {e}")
+            # OWASP: Log the full error internally, but return a generic or safe error message if it exposes internals
+            logger.error("Query execution failed", error=str(e)) 
+            raise RuntimeError(f"Snowflake query execution failed. Check logs for details.") from e
         finally:
             cursor.close()
 
